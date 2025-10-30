@@ -1,0 +1,520 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Art Pong — Visual Elements Edition</title>
+  <style>
+    :root {
+      --bg1: #0f1020;
+      --bg2: #202a44;
+      --accent: #ffd166;
+      --good: #06d6a0;
+      --bad: #ef476f;
+      --text: #f6f7fb;
+      --shadow: rgba(0,0,0,.35);
+    }
+    * { box-sizing: border-box; }
+    html, body { height: 100%; margin: 0; }
+    body {
+      font-family: system-ui, -apple-system, Segoe UI, Roboto, Helvetica, Arial, "Apple Color Emoji", "Segoe UI Emoji";
+      color: var(--text);
+      background: radial-gradient(1200px 600px at 75% 25%, #334, transparent),
+                  linear-gradient(135deg, var(--bg1), var(--bg2));
+      overflow: hidden;
+    }
+
+    /* Layout */
+    #app { height: 100%; display: grid; grid-template-rows: auto 1fr auto; }
+    header, footer { padding: 10px 16px; backdrop-filter: blur(4px); }
+    header { display: flex; align-items: center; gap: 12px; }
+    header h1 { font-size: 18px; margin: 0; letter-spacing: .5px; }
+    header .badge { padding: 4px 8px; border-radius: 999px; background: #ffffff18; font-size: 12px; }
+
+    #hud { display: flex; gap: 16px; align-items: center; margin-left: auto; font-size: 14px; }
+    #topic { padding: 4px 8px; border-radius: 8px; background: #ffffff12; }
+    #score { font-variant-numeric: tabular-nums; }
+
+    #stageWrap { position: relative; display: grid; place-items: center; }
+    #stage { background: transparent; width: 100vw; height: calc(100vh - 140px); max-height: 860px; aspect-ratio: 16/9; box-shadow: 0 10px 40px var(--shadow); border-radius: 16px; border: 1px solid #ffffff22; }
+
+    /* Overlay UI */
+    .overlay { position: absolute; inset: 0; display: none; align-items: center; justify-content: center; padding: 24px; }
+    .overlay.show { display: flex; }
+    .card { width: min(780px, 92vw); background: #10131cdd; border: 1px solid #ffffff22; border-radius: 16px; padding: 24px; box-shadow: 0 20px 60px var(--shadow); }
+    .card h2 { margin: 0 0 8px; font-size: 24px; }
+    .card p { margin: 0 0 14px; line-height: 1.5; }
+
+    .row { display: flex; gap: 12px; flex-wrap: wrap; }
+    .btn { cursor: pointer; border: 1px solid #ffffff33; background: #1b2030; color: var(--text); border-radius: 12px; padding: 10px 14px; font-weight: 600; transition: transform .06s ease, background .2s ease, border-color .2s ease; }
+    .btn:hover { transform: translateY(-1px); background: #242b40; border-color: #ffffff66; }
+
+    .choice { display: block; width: 100%; text-align: left; }
+    .choice.correct { background: #103b34; border-color: #12a57e; }
+    .choice.wrong { background: #3b1020; border-color: #cf2a57; }
+
+    .kbd { background: #ffffff18; border: 1px solid #ffffff33; padding: 2px 6px; border-radius: 6px; font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", "Courier New", monospace; font-size: 12px; }
+
+    footer { display: flex; justify-content: space-between; font-size: 12px; opacity: .85; }
+
+    /* Tiny tooltip ribbon for the current level */
+    #levelRibbon { position: absolute; top: 8px; left: 8px; background: #00000080; border: 1px solid #ffffff2a; padding: 6px 10px; border-radius: 10px; font-size: 12px; letter-spacing: .3px; }
+
+    /* Texture layers used per-topic */
+    .tex-lines::before, .tex-lines::after,
+    .tex-shapes::before, .tex-shapes::after,
+    .tex-color::before, .tex-color::after,
+    .tex-space::before, .tex-space::after,
+    .tex-value::before, .tex-value::after {
+      content: ""; position: absolute; inset: 0; pointer-events: none; border-radius: 16px; z-index: -1;
+    }
+    /* implied line hatch */
+    .tex-lines::before { background-image: repeating-linear-gradient(120deg, #ffffff08 0 6px, transparent 6px 18px); mix-blend-mode: screen; }
+    /* geometric/organic shapes */
+    .tex-shapes::before { background-image: radial-gradient(10px 24px at 10% 15%, #fff2 40%, #0000 41%), radial-gradient(18px 18px at 80% 30%, #fff2 40%, #0000 41%), radial-gradient(28px 14px at 50% 70%, #fff1 40%, #0000 41%); filter: blur(.4px); }
+    /* warm/cool color wash */
+    .tex-color::before { background: linear-gradient(90deg, #ff9a00 0%, #ffd166 35%, #06d6a0 65%, #118ab2 100%); opacity: .08; }
+    /* atmospheric perspective vignette */
+    .tex-space::before { background: radial-gradient(400px 200px at 50% 120%, #ffffff10, #0000), radial-gradient(100% 140% at 50% -20%, #00000050, #0000); }
+    /* chiaroscuro stripes */
+    .tex-value::before { background-image: repeating-linear-gradient(0deg, #00000000 0 8px, #ffffff12 8px 12px); }
+
+    #mute { margin-left: 8px; }
+  </style>
+</head>
+<body>
+  <div id="app">
+    <header>
+      <h1>🎨 Art Pong</h1>
+      <div class="badge">Visual Elements Edition</div>
+      <div id="hud">
+        <span id="score">0 : 0</span>
+        <span id="topic">Topic: —</span>
+        <button id="mute" class="btn" aria-pressed="false" title="Toggle sound (M)">🔊 Sound</button>
+        <button id="pauseBtn" class="btn" title="Pause (P)">⏸️ Pause</button>
+      </div>
+    </header>
+
+    <div id="stageWrap">
+      <canvas id="stage" width="1280" height="720"></canvas>
+      <div id="levelRibbon">Level: Introduction</div>
+
+      <!-- START OVERLAY -->
+      <div id="startOverlay" class="overlay show">
+        <div class="card">
+          <h2>Welcome to <em>Art Pong</em></h2>
+          <p>Classic Pong physics with an arts twist. Between points, you’ll get ultra‑short questions about art elements, movements, and vocabulary. Answer right to unlock tasteful power‑ups — miss and your paddle shrinks. 😬</p>
+          <div class="row" style="margin:12px 0 4px">
+            <div>
+              <div><span class="kbd">W</span>/<span class="kbd">S</span> — Left paddle</div>
+              <div><span class="kbd">▲</span>/<span class="kbd">▼</span> — Right paddle (or CPU)</div>
+            </div>
+            <div>
+              <div><span class="kbd">P</span> — Pause</div>
+              <div><span class="kbd">M</span> — Mute</div>
+              <div><span class="kbd">2</span> — Toggle 2‑Player</div>
+            </div>
+          </div>
+
+          <div style="margin:16px 0 10px; font-size:14px; opacity:.9">Choose a vibe:</div>
+          <div class="row" id="modeRow">
+            <button class="btn" data-mode="tour">🖼️ Guided Tour (topics rotate)</button>
+            <button class="btn" data-mode="freeplay">🚀 Free Play (randomized)</button>
+            <button class="btn" data-mode="color">🌈 Color Focus</button>
+            <button class="btn" data-mode="movements">🏛️ Movements</button>
+            <button class="btn" data-mode="vocab">📚 Vocabulary</button>
+          </div>
+        </div>
+      </div>
+
+      <!-- QUIZ OVERLAY -->
+      <div id="quizOverlay" class="overlay">
+        <div class="card" id="quizCard">
+          <h2 id="qTitle">Quick Check</h2>
+          <p id="qPrompt">Question goes here</p>
+          <div class="row" id="qChoices"></div>
+        </div>
+      </div>
+
+      <!-- PAUSE OVERLAY -->
+      <div id="pauseOverlay" class="overlay">
+        <div class="card">
+          <h2>Paused</h2>
+          <p>Press <span class="kbd">P</span> to resume.</p>
+          <div class="row"><button id="resumeBtn" class="btn">▶️ Resume</button></div>
+        </div>
+      </div>
+
+    </div>
+
+    <footer>
+      <div>Built for classroom fun: Visual Elements, Content vs. Form, Movements, Genres, Iconoclasm, Context, Artists, Vocabulary.</div>
+      <div>Tip: Teachers can project; students call out answers between rallies for team power‑ups!</div>
+    </footer>
+  </div>
+
+  <audio id="sfxBounce" src="data:audio/mp3;base64,//uQZAAAAAAAAAAAAAAAAAAAAAAAWGluZwAAAA8AAAACAAACcQAA" preload="auto"></audio>
+  <audio id="sfxPoint"  src="data:audio/mp3;base64,//uQZAAAAAAAAAAAAAAAAAAAAAAAWGluZwAAAA8AAAACAAACcQAA" preload="auto"></audio>
+  <audio id="sfxGood"   src="data:audio/mp3;base64,//uQZAAAAAAAAAAAAAAAAAAAAAAAWGluZwAAAA8AAAACAAACcQAA" preload="auto"></audio>
+  <audio id="sfxBad"    src="data:audio/mp3;base64,//uQZAAAAAAAAAAAAAAAAAAAAAAAWGluZwAAAA8AAAACAAACcQAA" preload="auto"></audio>
+
+  <script>
+    /**
+     * Art Pong — single-file HTML game
+     * - Canvas Pong with CPU/2P
+     * - On each point: flash-quiz (from your art study guide)
+     * - Correct ⇒ paddle buff; Wrong ⇒ paddle nerf
+     * - Rotating visual themes illustrating art concepts (line, shape, color, space, value)
+     */
+
+    // --- Quiz bank (feel free to extend) ---
+    const QUIZ = [
+      // 1. Visual Elements of Art
+      { topic: 'Line', prompt: 'Which element refers to the path of a moving point through space?', choices: ['Texture', 'Line', 'Space', 'Form'], answer: 1, explain: 'Lines can define shape, imply motion, and create texture or emotion.' },
+      { topic: 'Shape & Form', prompt: 'An irregular shape found in nature is called…', choices: ['Geometric', 'Organic', 'Symmetrical', 'Linear'], answer: 1, explain: 'Organic shapes are free-form and found in nature; geometric shapes use straight/precise edges.' },
+      { topic: 'Color', prompt: 'Colors directly across from each other on the wheel are…', choices: ['Analogous', 'Complementary', 'Triadic', 'Neutral'], answer: 1, explain: 'Complementary colors heighten contrast (e.g., blue/orange).' },
+      { topic: 'Value', prompt: 'The lightness or darkness of a color is called…', choices: ['Hue', 'Intensity', 'Value', 'Saturation'], answer: 2, explain: 'Value organizes light and dark for emphasis and depth.' },
+      { topic: 'Balance', prompt: 'Balance made with similar but not identical elements is…', choices: ['Radial', 'Asymmetrical', 'Symmetrical', 'Rhythm'], answer: 1, explain: 'Asymmetrical balance can still feel visually stable without mirroring.' },
+
+      // 2. Content vs. Form
+      { topic: 'Content vs. Form', prompt: '“Form” in art primarily refers to…', choices: ['Meaning and symbolism', 'How it’s made and designed', 'Historical context', 'Viewer emotions'], answer: 1, explain: 'Form = visual appearance, medium, technique, design.' },
+      { topic: 'Content vs. Form', prompt: '“Content” in art refers to…', choices: ['Surface texture', 'Compositional balance', 'Themes and messages', 'Perspective'], answer: 2, explain: 'Content = symbolism, themes, meaning the work conveys.' },
+
+      // 3. Movements
+      { topic: 'Baroque', prompt: 'Baroque art (c. 1600–1750) often features…', choices: ['Pastel leisure scenes', 'Dramatic contrast and movement', 'Cubist fragmentation', 'Minimalist reduction'], answer: 1, explain: 'Baroque is dramatic, emotional, high contrast, often religious or political.' },
+      { topic: 'Rococo', prompt: 'Rococo is best described as…', choices: ['Somber and monumental', 'Light, playful, and ornate', 'Industrial and harsh', 'Severe and geometric'], answer: 1, explain: 'Rococo favors pastel colors, playful elegance, leisure scenes.' },
+
+      // 4. Genres
+      { topic: 'Genre', prompt: 'Scenes from everyday life (markets, home, leisure) are called…', choices: ['Portraiture', 'Genre painting', 'Landscape', 'Still life'], answer: 1, explain: 'Genre painting focuses on ordinary life.' },
+      { topic: 'Portraiture', prompt: 'A painting that reveals identity or status of individuals is…', choices: ['Landscape', 'Still life', 'Portraiture', 'History painting'], answer: 2, explain: 'Portraiture centers on a person/people and their identity.' },
+      { topic: 'Landscape', prompt: 'Artworks focused on natural scenery are…', choices: ['Landscape', 'Still life', 'Genre', 'Mythological'], answer: 0, explain: 'Landscapes can also carry symbolism and mood.' },
+      { topic: 'Still life', prompt: 'Arrangements of objects, often symbolic (e.g., vanitas), are…', choices: ['Still life', 'History painting', 'Genre', 'Portrait'], answer: 0, explain: 'Still lifes often symbolize time, mortality, or wealth.' },
+
+      // 5. Iconoclasm
+      { topic: 'Iconoclasm', prompt: 'Iconoclasm primarily refers to…', choices: ['Commissioning altarpieces', 'Destroying/rejecting religious images', 'Restoring frescoes', 'Inventing new pigments'], answer: 1, explain: 'Iconoclasm reflects theological/political tensions around imagery.' },
+
+      // 6. Interpretation & Context
+      { topic: 'Context', prompt: 'Interpreting an artwork should consider…', choices: ['Culture & era', 'Artist intent', 'Audience perspective', 'All of these'], answer: 3, explain: 'Meaning shifts with culture, time, and audience.' },
+
+      // 7. Influential Artists (examples)
+      { topic: 'Artists', prompt: 'Caravaggio is known for…', choices: ['Pastel Rococo scenes', 'Dramatic chiaroscuro', 'Pointillism', 'Surrealism'], answer: 1, explain: 'Caravaggio’s strong light/dark contrasts shaped Baroque drama.' },
+      { topic: 'Artists', prompt: 'Vermeer is associated with…', choices: ['Dutch domestic interiors', 'Futurist machines', 'Abstract expressionism', 'Classical antiquity'], answer: 0, explain: 'Vermeer captured quiet interiors with subtle light and detail.' },
+
+      // 8. Vocabulary
+      { topic: 'Vocabulary', prompt: '“Chiaroscuro” means…', choices: ['Linear perspective', 'Strong light/dark contrast', 'Loose brushwork', 'Flat color areas'], answer: 1, explain: 'Chiaroscuro models form using light/shadow.' },
+      { topic: 'Vocabulary', prompt: '“Patronage” in art refers to…', choices: ['Viewer interpretation', 'Financial support/commission', 'Pigment chemistry', 'Religious doctrine'], answer: 1, explain: 'Patrons fund artists and shape content and form.' },
+      { topic: 'Vocabulary', prompt: '“Abstraction” is…', choices: ['Exact naturalism', 'Deliberate simplification/distortion', 'Sculpting in marble', 'Miniature painting'], answer: 1, explain: 'Abstraction departs from exact natural appearance.' },
+      { topic: 'Vocabulary', prompt: '“Composition” best describes…', choices: ['Subject’s biography', 'Arrangement of elements', 'Value scale', 'Paint thickness'], answer: 1, explain: 'Composition is how elements are organized for effect.' },
+    ];
+
+    // Small pool used when a specific mode is selected
+    const FILTERS = {
+      color: (q)=> ['Color','Value','Balance'].includes(q.topic),
+      movements: (q)=> ['Baroque','Rococo','Artists'].includes(q.topic),
+      vocab: (q)=> ['Vocabulary'].includes(q.topic)
+    };
+
+    // --- Canvas and game state ---
+    const canvas = document.getElementById('stage');
+    const ctx = canvas.getContext('2d');
+    const hudScore = document.getElementById('score');
+    const hudTopic = document.getElementById('topic');
+    const levelRibbon = document.getElementById('levelRibbon');
+    const startOverlay = document.getElementById('startOverlay');
+    const quizOverlay = document.getElementById('quizOverlay');
+    const quizCard = document.getElementById('quizCard');
+    const qTitle = document.getElementById('qTitle');
+    const qPrompt = document.getElementById('qPrompt');
+    const qChoices = document.getElementById('qChoices');
+    const pauseOverlay = document.getElementById('pauseOverlay');
+    const resumeBtn = document.getElementById('resumeBtn');
+    const pauseBtn = document.getElementById('pauseBtn');
+    const muteBtn = document.getElementById('mute');
+
+    const sfx = {
+      bounce: document.getElementById('sfxBounce'),
+      point: document.getElementById('sfxPoint'),
+      good: document.getElementById('sfxGood'),
+      bad: document.getElementById('sfxBad'),
+      muted: false
+    };
+
+    let W = canvas.width, H = canvas.height;
+    let running = false, paused = false, twoPlayer = false;
+    let mode = 'tour';
+    let topicCycle = ['Line','Shape & Form','Color','Space','Value'];
+    let cycleIndex = 0;
+
+    const BALL_BASE_SPEED = 6.0;
+    const PADDLE_BASE_H = 120;
+
+    const left = { x: 40, y: H/2 - PADDLE_BASE_H/2, w: 16, h: PADDLE_BASE_H, vy: 0, score: 0 };
+    const right = { x: W-56, y: H/2 - PADDLE_BASE_H/2, w: 16, h: PADDLE_BASE_H, vy: 0, score: 0 };
+
+    const ball = { x: W/2, y: H/2, r: 10, vx: BALL_BASE_SPEED, vy: BALL_BASE_SPEED * 0.2, speed: BALL_BASE_SPEED, trail: [] };
+
+    let keys = new Set();
+
+    function randDir(){ return Math.random() < 0.5 ? -1 : 1; }
+
+    function resetBall(scoredLeft){
+      ball.x = W/2; ball.y = H/2; ball.speed = BALL_BASE_SPEED + Math.random()*1.5;
+      ball.vx = randDir() * ball.speed;
+      ball.vy = (Math.random()*2 - 1) * (ball.speed*0.6);
+      ball.trail = [];
+      // Between points: ask a quiz
+      setTimeout(askQuiz, 300);
+    }
+
+    function playSfx(name){ if(!sfx.muted) { try { sfx[name].currentTime = 0; sfx[name].play(); } catch(e){} } }
+
+    // --- Visual themes for topics ---
+    function applyTextureForTopic(t){
+      const wrap = document.getElementById('stageWrap');
+      wrap.classList.remove('tex-lines','tex-shapes','tex-color','tex-space','tex-value');
+      if (/line/i.test(t)) wrap.classList.add('tex-lines');
+      else if (/shape/i.test(t)) wrap.classList.add('tex-shapes');
+      else if (/color|balance|value/i.test(t)) wrap.classList.add('tex-color');
+      else if (/space/i.test(t)) wrap.classList.add('tex-space');
+      else if (/value/i.test(t)) wrap.classList.add('tex-value');
+    }
+
+    function currentTopicLabel(){
+      if(mode==='tour') return topicCycle[cycleIndex % topicCycle.length];
+      if(mode==='color') return 'Color';
+      if(mode==='movements') return 'Movements';
+      if(mode==='vocab') return 'Vocabulary';
+      return 'Free Play';
+    }
+
+    function setLevelRibbon(){
+      const label = currentTopicLabel();
+      levelRibbon.textContent = 'Level: ' + label;
+      applyTextureForTopic(label);
+      hudTopic.textContent = 'Topic: ' + label;
+    }
+
+    // --- Input ---
+    window.addEventListener('keydown', (e)=>{
+      if(e.key==='p' || e.key==='P') togglePause();
+      if(e.key==='m' || e.key==='M') toggleMute();
+      if(e.key==='2') { twoPlayer = !twoPlayer; toast(twoPlayer? '2‑Player ON' : '2‑Player OFF'); }
+      keys.add(e.key.toLowerCase());
+    });
+    window.addEventListener('keyup', (e)=> keys.delete(e.key.toLowerCase()));
+
+    function togglePause(){
+      if(!running) return;
+      paused = !paused;
+      pauseOverlay.classList.toggle('show', paused);
+    }
+    pauseBtn.addEventListener('click', togglePause);
+    resumeBtn.addEventListener('click', togglePause);
+
+    function toggleMute(){ sfx.muted = !sfx.muted; muteBtn.setAttribute('aria-pressed', sfx.muted? 'true' : 'false'); muteBtn.textContent = sfx.muted? '🔇 Muted' : '🔊 Sound'; }
+    muteBtn.addEventListener('click', toggleMute);
+
+    // --- Start buttons ---
+    document.getElementById('modeRow').addEventListener('click', (e)=>{
+      const b = e.target.closest('button[data-mode]');
+      if(!b) return;
+      mode = b.dataset.mode;
+      startOverlay.classList.remove('show');
+      startGame();
+    });
+
+    // --- Quiz logic ---
+    function pickQuestion(){
+      let pool = QUIZ;
+      if(mode in FILTERS) pool = QUIZ.filter(FILTERS[mode]);
+      if(mode==='tour') {
+        const label = currentTopicLabel();
+        pool = QUIZ.filter(q => new RegExp(label.split(' ')[0], 'i').test(q.topic));
+        cycleIndex++;
+      }
+      if(pool.length===0) pool = QUIZ;
+      return pool[Math.floor(Math.random()*pool.length)];
+    }
+
+    function askQuiz(){
+      if(!running) return;
+      const q = pickQuestion();
+      hudTopic.textContent = 'Topic: ' + q.topic;
+      setLevelRibbon();
+      qTitle.textContent = q.topic + ' — Quick Check';
+      qPrompt.textContent = q.prompt;
+      qChoices.innerHTML = '';
+
+      q.choices.forEach((choice, idx)=>{
+        const btn = document.createElement('button');
+        btn.className = 'btn choice';
+        btn.textContent = String.fromCharCode(65+idx) + '. ' + choice;
+        btn.addEventListener('click', ()=>{
+          const correct = idx === q.answer;
+          if(correct) {
+            btn.classList.add('correct');
+            playSfx('good');
+            // POWER-UP: reward last scorer — make left by default if tied
+            const buffTarget = left.score >= right.score ? left : right;
+            buffTarget.h = Math.min(buffTarget.h + 12, 200);
+            ball.speed = Math.max(ball.speed - 0.6, 4.5); // a touch easier next serve
+            toast('✔ Power‑up! ' + (buffTarget===left? 'Left' : 'Right') + ' paddle grows');
+          } else {
+            btn.classList.add('wrong');
+            playSfx('bad');
+            // NERF: shrink leading player
+            const nerfTarget = left.score >= right.score ? left : right;
+            nerfTarget.h = Math.max(nerfTarget.h - 10, 70);
+            ball.speed = Math.min(ball.speed + 0.7, 11);
+            toast('✖ Oof! ' + (nerfTarget===left? 'Left' : 'Right') + ' paddle shrinks');
+          }
+          setTimeout(()=>{ quizOverlay.classList.remove('show'); }, 520);
+        });
+        qChoices.appendChild(btn);
+      });
+
+      quizOverlay.classList.add('show');
+    }
+
+    // --- Simple toast ---
+    let toastTimer = 0; let toastDiv;
+    function toast(msg){
+      clearTimeout(toastTimer);
+      if(!toastDiv){ toastDiv = document.createElement('div'); toastDiv.style.cssText = 'position:absolute;top:12px;right:12px;background:#0008;border:1px solid #fff3;padding:8px 12px;border-radius:10px;box-shadow:0 10px 30px rgba(0,0,0,.4);z-index:9;'; document.body.appendChild(toastDiv);} 
+      toastDiv.textContent = msg;
+      toastDiv.style.opacity = '1';
+      toastTimer = setTimeout(()=>{ toastDiv.style.opacity = '0'; }, 1200);
+    }
+
+    // --- Game loop ---
+    function startGame(){
+      running = true; paused = false;
+      left.score = 0; right.score = 0;
+      left.h = right.h = PADDLE_BASE_H;
+      setLevelRibbon();
+      resetBall();
+      requestAnimationFrame(loop);
+    }
+
+    function loop(){
+      if(!running) return;
+      if(!paused) update();
+      render();
+      requestAnimationFrame(loop);
+    }
+
+    function update(){
+      // Controls
+      if(keys.has('w')) left.y -= 7;
+      if(keys.has('s')) left.y += 7;
+
+      if(twoPlayer){
+        if(keys.has('arrowup')) right.y -= 7;
+        if(keys.has('arrowdown')) right.y += 7;
+      } else {
+        // CPU tracks ball with a small delay
+        const target = ball.y - right.h/2;
+        right.y += (target - right.y) * 0.08;
+      }
+
+      left.y = Math.max(8, Math.min(H - left.h - 8, left.y));
+      right.y = Math.max(8, Math.min(H - right.h - 8, right.y));
+
+      // Ball physics
+      ball.x += ball.vx; ball.y += ball.vy;
+      ball.trail.push({x: ball.x, y: ball.y}); if(ball.trail.length>14) ball.trail.shift();
+
+      // Wall bounce
+      if(ball.y < 8 + ball.r || ball.y > H - 8 - ball.r){ ball.vy *= -1; playSfx('bounce'); }
+
+      // Paddle collisions
+      function collide(p){
+        if(ball.y > p.y && ball.y < p.y + p.h && Math.abs(ball.x - (p.x + (p===left? p.w : 0))) < ball.r + 2){
+          ball.vx *= -1;
+          // add spin based on hit position
+          const rel = (ball.y - (p.y + p.h/2)) / (p.h/2);
+          ball.vy = (ball.speed) * rel;
+          ball.speed = Math.min(Math.abs(ball.vx)*1.03 + 0.15, 13);
+          ball.vx = Math.sign(ball.vx) * ball.speed;
+          playSfx('bounce');
+        }
+      }
+      collide(left); collide(right);
+
+      // Scoring
+      if(ball.x < -40){ right.score++; playSfx('point'); updateScore(); resetBall(); }
+      if(ball.x > W + 40){ left.score++; playSfx('point'); updateScore(); resetBall(); }
+    }
+
+    function updateScore(){ hudScore.textContent = `${left.score} : ${right.score}`; }
+
+    function render(){
+      // Clear with subtle gradient that shifts with topic
+      const label = currentTopicLabel().toLowerCase();
+      let g = ctx.createLinearGradient(0,0,W,H);
+      if(label.includes('color')) { g.addColorStop(0,'#1b1f30'); g.addColorStop(1,'#2b2244'); }
+      else if(label.includes('line')) { g.addColorStop(0,'#12131e'); g.addColorStop(1,'#161927'); }
+      else if(label.includes('shape')) { g.addColorStop(0,'#141324'); g.addColorStop(1,'#232148'); }
+      else if(label.includes('space')) { g.addColorStop(0,'#0f1421'); g.addColorStop(1,'#1a2031'); }
+      else { g.addColorStop(0,'#12131e'); g.addColorStop(1,'#252a41'); }
+      ctx.fillStyle = g; ctx.fillRect(0,0,W,H);
+
+      // Center line (implied line)
+      ctx.setLineDash([14,14]);
+      ctx.strokeStyle = '#ffffff25'; ctx.lineWidth = 3;
+      ctx.beginPath(); ctx.moveTo(W/2,0); ctx.lineTo(W/2,H); ctx.stroke();
+      ctx.setLineDash([]);
+
+      // Paddles (geometric shapes)
+      ctx.fillStyle = '#e0e6ff';
+      ctx.fillRect(left.x, left.y, left.w, left.h);
+      ctx.fillRect(right.x, right.y, right.w, right.h);
+
+      // Ball (high value contrast + soft glow)
+      const grd = ctx.createRadialGradient(ball.x-3, ball.y-3, 2, ball.x, ball.y, 14);
+      grd.addColorStop(0,'#fff'); grd.addColorStop(1,'#aab');
+      ctx.fillStyle = grd;
+      ctx.beginPath(); ctx.arc(ball.x, ball.y, ball.r, 0, Math.PI*2); ctx.fill();
+
+      // Ball trail (gesture line)
+      ctx.globalAlpha = 0.25;
+      for(let i=0;i<ball.trail.length;i++){
+        const t = ball.trail[i];
+        ctx.beginPath(); ctx.arc(t.x, t.y, 2 + i*0.35, 0, Math.PI*2); ctx.fill();
+      }
+      ctx.globalAlpha = 1;
+
+      // Score HUD dots (unity/repetition)
+      drawScoreDots();
+
+      // Frame border
+      ctx.strokeStyle = '#ffffff22'; ctx.lineWidth = 2; ctx.strokeRect(6,6,W-12,H-12);
+    }
+
+    function drawScoreDots(){
+      const pad = 20, r = 5;
+      for(let i=0;i<left.score;i++){
+        ctx.fillStyle = '#9fe7d1';
+        ctx.beginPath(); ctx.arc(40 + i*(r*3), 24, r, 0, Math.PI*2); ctx.fill();
+      }
+      for(let i=0;i<right.score;i++){
+        ctx.fillStyle = '#ffd6e6';
+        ctx.beginPath(); ctx.arc(W - 40 - i*(r*3), 24, r, 0, Math.PI*2); ctx.fill();
+      }
+    }
+
+    // Resize to fit window while keeping aspect
+    function fit(){
+      const wrap = document.getElementById('stageWrap');
+      const ww = window.innerWidth; const wh = window.innerHeight - 140;
+      const ar = 16/9; let cw = ww, ch = ww/ar; if(ch>wh){ ch = wh; cw = ch*ar; }
+      canvas.style.width = Math.round(cw) + 'px';
+      canvas.style.height = Math.round(ch) + 'px';
+    }
+    window.addEventListener('resize', fit); fit();
+
+    // Kick it off with an intro texture
+    setLevelRibbon();
+  </script>
+</body>
+</html>
